@@ -76,23 +76,24 @@ export default class Task extends ETL {
 
         const plows: Static<typeof PlowResponse>['features'] = [];
         let batch = -1;
-        let res;
+        let offset = '';
         do {
             console.log(`ok - fetching page ${++batch}  of plows`);
             const url = new URL('/api/v1/snowPlows', api);
             url.searchParams.append('apiKey', token);
-            if (res) {
-                const nextOffset = res.headers.get('next-offset');
-                if (nextOffset) url.searchParams.append('offset', nextOffset);
-            }
+            url.searchParams.append('limit', '1000');
+            if (offset) url.searchParams.append('offset', offset);
 
-            res = await fetch(url);
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`COTrip API Error: ${res.status} ${await res.text()}`);
+
+            offset = (res.headers.get('next-offset') ?? '').replace(/^b'(.*)'$/, '$1');
 
             const body: unknown = await res.json();
             if (!Value.Check(PlowResponse, body)) throw new Error('Unexpected COTrip snowPlows response');
 
             plows.push(...body.features);
-        } while (res.headers.has('next-offset') && res.headers.get('next-offset') !== 'None');
+        } while (offset && offset !== 'None');
         console.log(`ok - fetched ${plows.length} plows`);
 
         const features: Static<typeof Feature.InputFeatureCollection> = {
